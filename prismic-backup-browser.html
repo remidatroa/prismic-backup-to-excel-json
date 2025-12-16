@@ -1,0 +1,1520 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prismic Content Backup Tool - by Remidatroa v0.1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+      .progress-bar {
+        transition: width 0.3s ease;
+      }
+    </style>
+  </head>
+  <body class="h-full bg-gradient-to-br from-slate-50 to-slate-100">
+    <div class="min-h-full flex flex-col items-center justify-center p-4">
+      <div
+        class="w-full max-w-2xl bg-white rounded-2xl shadow-xl overflow-hidden">
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-blue-600 to-indigo-600 px-8 py-6">
+          <h1 class="text-3xl font-bold text-white">Prismic Backup Tool</h1>
+          <p class="text-blue-100 mt-2">Export your content to JSON + Excel</p>
+        </div>
+
+        <!-- Content -->
+        <div class="p-8">
+          <!-- Configuration Form -->
+          <div id="configForm" class="space-y-6">
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-2">
+                Repository Name
+              </label>
+              <input
+                type="text"
+                id="repoName"
+                placeholder="e.g., website"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
+                oninput="toggleCustomApiUrl()" />
+            </div>
+
+            <div>
+              <label
+                class="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-2">
+                <input
+                  type="checkbox"
+                  id="useCustomApiUrl"
+                  onchange="toggleCustomApiUrl()"
+                  class="w-4 h-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-500" />
+                Use Custom API URL
+                <span class="text-gray-400 font-normal">(advanced)</span>
+              </label>
+            </div>
+
+            <div id="customApiUrlField" class="hidden">
+              <label class="block text-sm font-semibold text-gray-700 mb-2">
+                Custom API URL
+              </label>
+              <input
+                type="text"
+                id="customApiUrl"
+                placeholder="https://your-repo.cdn.prismic.io/api/v2"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition font-mono text-sm" />
+              <p class="text-sm text-gray-500 mt-2">
+                Override the default API URL for custom endpoints
+              </p>
+            </div>
+
+            <div
+              id="autoApiUrlDisplay"
+              class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+              <p class="text-sm text-gray-600 mb-1">API URL will be:</p>
+              <p
+                id="apiUrlPreview"
+                class="font-mono text-sm text-blue-800 break-all">
+                Enter repository name above
+              </p>
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-2">
+                Access Token
+                <span class="text-gray-400 font-normal"
+                  >(optional for public repos)</span
+                >
+              </label>
+              <input
+                type="password"
+                id="accessToken"
+                placeholder="MC"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+              <p class="text-sm text-gray-500 mt-2">
+                Get from: Settings → API & Security → Generate an Access Token
+              </p>
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-2">
+                Client ID
+                <span class="text-gray-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="clientId"
+                placeholder="YC-"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+            </div>
+
+            <div>
+              <label class="block text-sm font-semibold text-gray-700 mb-2">
+                App Name
+                <span class="text-gray-400 font-normal">(optional)</span>
+              </label>
+              <input
+                type="text"
+                id="appName"
+                placeholder="My Website"
+                class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition" />
+            </div>
+
+            <!-- Field Management Section -->
+            <div class="border-t border-gray-200 pt-6">
+              <div class="flex items-center justify-between mb-2">
+                <label class="block text-sm font-semibold text-gray-700">
+                  Field Management
+                </label>
+                <button
+                  type="button"
+                  onclick="toggleFieldManagement()"
+                  class="text-sm text-blue-600 hover:text-blue-700 font-medium">
+                  <span id="fieldMgmtToggleText">Show</span> Field Settings
+                </button>
+              </div>
+              <p class="text-xs text-gray-500 mb-4">
+                Configure which fields to include in CSV export. Unused fields
+                will be discovered after backup starts.
+              </p>
+
+              <div id="fieldManagementPanel" class="hidden space-y-4">
+                <!-- Active Fields -->
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                  <h4 class="text-sm font-semibold text-gray-700 mb-3">
+                    Active Fields (included in CSV export)
+                  </h4>
+                  <div
+                    id="activeFieldsList"
+                    class="space-y-2 max-h-48 overflow-y-auto">
+                    <!-- Will be populated dynamically -->
+                  </div>
+                </div>
+
+                <!-- Unused/Disabled Fields -->
+                <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                  <h4 class="text-sm font-semibold text-gray-700 mb-3">
+                    Unused Fields (hidden from CSV export)
+                  </h4>
+                  <div
+                    id="unusedFieldsList"
+                    class="space-y-2 max-h-48 overflow-y-auto">
+                    <!-- Will be populated dynamically -->
+                  </div>
+                </div>
+
+                <!-- Add Custom Field -->
+                <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                  <h4 class="text-sm font-semibold text-gray-700 mb-3">
+                    Add Custom Field Mapping
+                  </h4>
+                  <div class="space-y-3">
+                    <div>
+                      <label class="block text-xs text-gray-600 mb-1">
+                        Field Label (CSV column name)
+                      </label>
+                      <input
+                        type="text"
+                        id="newFieldLabel"
+                        placeholder="e.g., Author, Location, Status"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none text-sm" />
+                    </div>
+                    <div>
+                      <label class="block text-xs text-gray-600 mb-1">
+                        Field Names (comma-separated, will search for these in
+                        documents)
+                      </label>
+                      <input
+                        type="text"
+                        id="newFieldNames"
+                        placeholder="e.g., author, author_name, writer"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none text-sm" />
+                    </div>
+                    <button
+                      type="button"
+                      onclick="addCustomField()"
+                      class="w-full bg-green-600 text-white font-medium py-2 rounded-lg hover:bg-green-700 transition text-sm">
+                      Add Field
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    onclick="resetFieldMappings()"
+                    class="flex-1 bg-gray-200 text-gray-700 font-medium py-2 rounded-lg hover:bg-gray-300 transition text-sm">
+                    Reset to Defaults
+                  </button>
+                  <button
+                    type="button"
+                    onclick="saveFieldMappings()"
+                    class="flex-1 bg-blue-600 text-white font-medium py-2 rounded-lg hover:bg-blue-700 transition text-sm">
+                    Save Settings
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onclick="startBackup()"
+              class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold py-4 rounded-lg hover:from-blue-700 hover:to-indigo-700 transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg">
+              Start Backup
+            </button>
+          </div>
+
+          <!-- Progress Section -->
+          <div id="progressSection" class="hidden space-y-6">
+            <div class="space-y-2">
+              <div
+                class="flex justify-between text-sm font-medium text-gray-700">
+                <span id="progressText">Initializing...</span>
+                <span id="progressPercent">0%</span>
+              </div>
+              <div class="w-full bg-gray-200 rounded-full h-3 overflow-hidden">
+                <div
+                  id="progressBar"
+                  class="progress-bar bg-gradient-to-r from-blue-500 to-indigo-500 h-3 rounded-full"
+                  style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div
+              id="logContainer"
+              class="bg-slate-50 rounded-lg p-4 max-h-64 overflow-y-auto border border-slate-200">
+              <div
+                id="logContent"
+                class="text-sm font-mono text-slate-700 space-y-1"></div>
+            </div>
+
+            <div id="resultsSection" class="hidden space-y-4">
+              <div class="bg-green-50 border border-green-200 rounded-lg p-6">
+                <div class="flex items-center gap-3 mb-4">
+                  <svg
+                    class="w-8 h-8 text-green-600"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24">
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                  </svg>
+                  <h3 class="text-xl font-bold text-green-900">
+                    Backup Complete!
+                  </h3>
+                </div>
+                <div
+                  id="statsContent"
+                  class="space-y-2 text-sm text-green-800"></div>
+              </div>
+
+              <div class="space-y-3">
+                <h4 class="font-semibold text-gray-700">Download Files:</h4>
+                <div id="downloadLinks" class="grid grid-cols-1 gap-2"></div>
+              </div>
+
+              <button
+                onclick="resetForm()"
+                class="w-full bg-gray-100 text-gray-700 font-semibold py-3 rounded-lg hover:bg-gray-200 transition">
+                Start New Backup
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="mt-8 text-center text-sm text-gray-500">
+        <p>Backup tool for Prismic CMS • JSON + Excel Export</p>
+      </div>
+    </div>
+
+    <script>
+      let CONFIG = {};
+      let allDocuments = [];
+      let allMedia = [];
+      let structureTree = {};
+
+      // Field Management
+      const DEFAULT_FIELD_MAPPINGS = {
+        title: {
+          names: ["title", "page_title", "heading", "name"],
+          enabled: true,
+          label: "Main Title",
+        },
+        slug: { names: ["slug", "uid"], enabled: true, label: "Slug" },
+        client: {
+          names: ["client", "client_name", "customer"],
+          enabled: true,
+          label: "Client",
+        },
+        type: {
+          names: ["type", "project_type", "category"],
+          enabled: true,
+          label: "Category/Type",
+        },
+        tags: { names: ["tags"], enabled: true, label: "Tags" },
+        expertises: {
+          names: ["expertises", "expertise", "skills", "services"],
+          enabled: true,
+          label: "Expertises",
+        },
+        years: {
+          names: ["year", "years", "date", "project_year"],
+          enabled: true,
+          label: "Year(s)",
+        },
+        teaser: {
+          names: ["teaser", "teaser_text", "excerpt", "summary"],
+          enabled: true,
+          label: "Teaser Text",
+        },
+        text: {
+          names: ["text", "content", "body", "description"],
+          enabled: true,
+          label: "Main Text",
+        },
+        description: {
+          names: ["description", "meta_description", "seo_description"],
+          enabled: true,
+          label: "Description",
+        },
+        media_urls: {
+          names: ["media_urls", "media_url", "all_media_urls"],
+          enabled: true,
+          label: "All Media URLs",
+          isSpecial: true, // Special field that needs media data
+        },
+      };
+
+      let fieldMappings = { ...DEFAULT_FIELD_MAPPINGS };
+
+      // Load saved field mappings from localStorage
+      function loadFieldMappings() {
+        const saved = localStorage.getItem("prismicFieldMappings");
+        if (saved) {
+          try {
+            fieldMappings = JSON.parse(saved);
+            // Merge with defaults to ensure new fields are included
+            Object.keys(DEFAULT_FIELD_MAPPINGS).forEach((key) => {
+              if (!fieldMappings[key]) {
+                fieldMappings[key] = DEFAULT_FIELD_MAPPINGS[key];
+              }
+            });
+          } catch (e) {
+            console.error("Failed to load field mappings:", e);
+          }
+        }
+        renderFieldManagement();
+      }
+
+      // Save field mappings to localStorage
+      function saveFieldMappings() {
+        localStorage.setItem(
+          "prismicFieldMappings",
+          JSON.stringify(fieldMappings)
+        );
+        log("Field mappings saved successfully!", "success");
+        setTimeout(() => {
+          const panel = document.getElementById("fieldManagementPanel");
+          if (panel && !panel.classList.contains("hidden")) {
+            toggleFieldManagement();
+          }
+        }, 1000);
+      }
+
+      // Toggle field management panel
+      function toggleFieldManagement() {
+        const panel = document.getElementById("fieldManagementPanel");
+        const toggleText = document.getElementById("fieldMgmtToggleText");
+        if (panel.classList.contains("hidden")) {
+          panel.classList.remove("hidden");
+          toggleText.textContent = "Hide";
+          renderFieldManagement();
+        } else {
+          panel.classList.add("hidden");
+          toggleText.textContent = "Show";
+        }
+      }
+
+      // Render field management UI
+      function renderFieldManagement() {
+        const activeFieldsList = document.getElementById("activeFieldsList");
+        const unusedFieldsList = document.getElementById("unusedFieldsList");
+
+        if (!activeFieldsList || !unusedFieldsList) return;
+
+        const activeFields = [];
+        const unusedFields = [];
+
+        Object.entries(fieldMappings).forEach(([key, config]) => {
+          if (config.enabled) {
+            activeFields.push({ key, ...config });
+          } else {
+            unusedFields.push({ key, ...config });
+          }
+        });
+
+        // Render active fields
+        activeFieldsList.innerHTML =
+          activeFields.length > 0
+            ? activeFields
+                .map(
+                  (field) => `
+              <div class="flex items-center justify-between bg-white p-2 rounded border border-blue-100">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-sm text-gray-800">${
+                      field.label || field.key
+                    }</span>
+                    ${
+                      field.custom
+                        ? '<span class="text-xs bg-blue-200 text-blue-700 px-2 py-0.5 rounded">Custom</span>'
+                        : ""
+                    }
+                    ${
+                      field.discovered
+                        ? '<span class="text-xs bg-green-200 text-green-700 px-2 py-0.5 rounded">Discovered</span>'
+                        : ""
+                    }
+                  </div>
+                  <div class="text-xs text-gray-500">${field.names.join(
+                    ", "
+                  )}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${
+                    field.custom
+                      ? `<button
+                    onclick="deleteField('${field.key}')"
+                    class="px-2 py-1 bg-red-100 text-red-700 rounded text-xs hover:bg-red-200 transition"
+                    title="Delete field">
+                    ✕
+                  </button>`
+                      : ""
+                  }
+                  <button
+                    onclick="toggleField('${field.key}')"
+                    class="px-3 py-1 bg-red-100 text-red-700 rounded text-xs hover:bg-red-200 transition">
+                    Hide
+                  </button>
+                </div>
+              </div>
+            `
+                )
+                .join("")
+            : '<p class="text-sm text-gray-500 italic">No active fields</p>';
+
+        // Render unused fields
+        unusedFieldsList.innerHTML =
+          unusedFields.length > 0
+            ? unusedFields
+                .map(
+                  (field) => `
+              <div class="flex items-center justify-between bg-white p-2 rounded border border-gray-100 ${
+                field.discovered ? "border-green-300 bg-green-50" : ""
+              }">
+                <div class="flex-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-medium text-sm text-gray-600">${
+                      field.label || field.key
+                    }</span>
+                    ${
+                      field.discovered
+                        ? '<span class="text-xs bg-green-200 text-green-700 px-2 py-0.5 rounded">New</span>'
+                        : ""
+                    }
+                    ${
+                      field.custom
+                        ? '<span class="text-xs bg-blue-200 text-blue-700 px-2 py-0.5 rounded">Custom</span>'
+                        : ""
+                    }
+                    ${
+                      field.frequency
+                        ? `<span class="text-xs text-gray-500">(${field.frequency} docs)</span>`
+                        : ""
+                    }
+                  </div>
+                  <div class="text-xs text-gray-400">${field.names.join(
+                    ", "
+                  )}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${
+                    field.custom
+                      ? `<button
+                    onclick="deleteField('${field.key}')"
+                    class="px-2 py-1 bg-red-100 text-red-700 rounded text-xs hover:bg-red-200 transition"
+                    title="Delete field">
+                    ✕
+                  </button>`
+                      : ""
+                  }
+                  <button
+                    onclick="toggleField('${field.key}')"
+                    class="px-3 py-1 bg-green-100 text-green-700 rounded text-xs hover:bg-green-200 transition">
+                    Show
+                  </button>
+                </div>
+              </div>
+            `
+                )
+                .join("")
+            : '<p class="text-sm text-gray-500 italic">No unused fields</p>';
+      }
+
+      // Toggle field enabled/disabled
+      function toggleField(key) {
+        if (fieldMappings[key]) {
+          fieldMappings[key].enabled = !fieldMappings[key].enabled;
+          renderFieldManagement();
+        }
+      }
+
+      // Delete a custom field
+      function deleteField(key) {
+        if (!fieldMappings[key] || fieldMappings[key].custom !== true) {
+          alert("Only custom fields can be deleted");
+          return;
+        }
+        if (confirm(`Delete field "${fieldMappings[key].label || key}"?`)) {
+          delete fieldMappings[key];
+          renderFieldManagement();
+          log(`Field "${key}" deleted`, "success");
+        }
+      }
+
+      // Add custom field
+      function addCustomField() {
+        const label = document.getElementById("newFieldLabel").value.trim();
+        const namesInput = document
+          .getElementById("newFieldNames")
+          .value.trim();
+
+        if (!label || !namesInput) {
+          alert("Please fill in both field label and field names");
+          return;
+        }
+
+        const names = namesInput
+          .split(",")
+          .map((n) => n.trim())
+          .filter((n) => n);
+        if (names.length === 0) {
+          alert("Please provide at least one field name");
+          return;
+        }
+
+        // Create a safe key from label
+        const key = label.toLowerCase().replace(/[^a-z0-9]/g, "_");
+
+        // Check if field already exists
+        if (fieldMappings[key]) {
+          if (!confirm(`Field "${label}" already exists. Update it?`)) {
+            return;
+          }
+        }
+
+        fieldMappings[key] = {
+          names: names,
+          enabled: true,
+          label: label,
+          custom: true,
+        };
+
+        document.getElementById("newFieldLabel").value = "";
+        document.getElementById("newFieldNames").value = "";
+        renderFieldManagement();
+        log(`Field "${label}" added successfully!`, "success");
+      }
+
+      // Reset field mappings to defaults
+      function resetFieldMappings() {
+        if (
+          confirm(
+            "Reset all field mappings to defaults? This will remove any custom fields."
+          )
+        ) {
+          fieldMappings = { ...DEFAULT_FIELD_MAPPINGS };
+          localStorage.removeItem("prismicFieldMappings");
+          renderFieldManagement();
+          log("Field mappings reset to defaults", "success");
+        }
+      }
+
+      // Discover unused fields from documents
+      function discoverUnusedFields() {
+        if (allDocuments.length === 0) return;
+
+        const fieldFrequency = {};
+        const allMappedFieldNames = new Set();
+
+        // Collect all mapped field names
+        Object.values(fieldMappings).forEach((config) => {
+          config.names.forEach((name) => allMappedFieldNames.add(name));
+        });
+
+        // Scan documents for fields
+        allDocuments.forEach((doc) => {
+          if (!doc.data) return;
+
+          function scanFields(obj, prefix = "") {
+            if (!obj || typeof obj !== "object") return;
+            if (Array.isArray(obj)) {
+              obj.forEach((item) => scanFields(item, prefix));
+              return;
+            }
+
+            Object.keys(obj).forEach((key) => {
+              const fullPath = prefix ? `${prefix}.${key}` : key;
+
+              // Skip if already mapped
+              if (allMappedFieldNames.has(key)) return;
+
+              // Skip internal Prismic fields
+              if (
+                key.startsWith("_") ||
+                key === "id" ||
+                key === "uid" ||
+                key === "type"
+              )
+                return;
+
+              // Count field occurrences
+              if (!fieldFrequency[fullPath]) {
+                fieldFrequency[fullPath] = { count: 0, samples: [] };
+              }
+              fieldFrequency[fullPath].count++;
+
+              // Store sample value (first 3)
+              if (fieldFrequency[fullPath].samples.length < 3) {
+                const value = obj[key];
+                if (
+                  typeof value === "string" ||
+                  typeof value === "number" ||
+                  Array.isArray(value)
+                ) {
+                  fieldFrequency[fullPath].samples.push(
+                    String(value).substring(0, 50)
+                  );
+                }
+              }
+
+              // Recursively scan nested objects
+              if (
+                typeof obj[key] === "object" &&
+                obj[key] !== null &&
+                !Array.isArray(obj[key])
+              ) {
+                scanFields(obj[key], fullPath);
+              }
+            });
+          }
+
+          scanFields(doc.data);
+        });
+
+        // Add discovered fields as disabled suggestions
+        let discoveredCount = 0;
+        Object.entries(fieldFrequency)
+          .filter(([path, data]) => data.count >= 3) // Only suggest fields that appear in at least 3 documents
+          .sort((a, b) => b[1].count - a[1].count) // Sort by frequency
+          .slice(0, 20) // Limit to top 20
+          .forEach(([path, data]) => {
+            const key = path.toLowerCase().replace(/[^a-z0-9]/g, "_");
+            if (!fieldMappings[key] && !DEFAULT_FIELD_MAPPINGS[key]) {
+              fieldMappings[key] = {
+                names: [path.split(".").pop()], // Use the last part of the path
+                enabled: false,
+                label: path
+                  .split(".")
+                  .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+                  .join(" "),
+                discovered: true,
+                frequency: data.count,
+              };
+              discoveredCount++;
+            }
+          });
+
+        if (discoveredCount > 0) {
+          log(
+            `Discovered ${discoveredCount} unused fields that you can enable`,
+            "info"
+          );
+        }
+      }
+
+      // Initialize field mappings on load
+      loadFieldMappings();
+
+      function toggleCustomApiUrl() {
+        const useCustom = document.getElementById("useCustomApiUrl").checked;
+        const customField = document.getElementById("customApiUrlField");
+        const autoDisplay = document.getElementById("autoApiUrlDisplay");
+        const repoName = document.getElementById("repoName").value.trim();
+
+        if (useCustom) {
+          customField.classList.remove("hidden");
+          autoDisplay.classList.add("hidden");
+        } else {
+          customField.classList.add("hidden");
+          autoDisplay.classList.remove("hidden");
+
+          // Update preview
+          const preview = document.getElementById("apiUrlPreview");
+          if (repoName) {
+            preview.textContent = `https://${repoName}.cdn.prismic.io/api/v2`;
+          } else {
+            preview.textContent = "Enter repository name above";
+          }
+        }
+      }
+
+      function log(message, type = "info") {
+        const logContent = document.getElementById("logContent");
+        const entry = document.createElement("div");
+        const icon = type === "success" ? "✓" : type === "error" ? "✗" : "→";
+        const color =
+          type === "success"
+            ? "text-green-600"
+            : type === "error"
+            ? "text-red-600"
+            : "text-blue-600";
+        entry.className = color;
+        entry.textContent = `${icon} ${message}`;
+        logContent.appendChild(entry);
+        logContent.scrollTop = logContent.scrollHeight;
+      }
+
+      function updateProgress(percent, text) {
+        document.getElementById("progressBar").style.width = percent + "%";
+        document.getElementById("progressPercent").textContent =
+          Math.round(percent) + "%";
+        document.getElementById("progressText").textContent = text;
+      }
+
+      function extractMediaFromDocument(doc, structure = []) {
+        const media = [];
+        const docPath = structure.join(" > ") || "root";
+
+        function traverse(obj, fieldPath = "") {
+          if (!obj || typeof obj !== "object") return;
+
+          if (Array.isArray(obj)) {
+            obj.forEach((item, index) =>
+              traverse(item, `${fieldPath}[${index}]`)
+            );
+            return;
+          }
+
+          if (obj.url && (obj.dimensions || obj.alt)) {
+            media.push({
+              type: "image",
+              url: obj.url,
+              alt: obj.alt || "",
+              dimensions: obj.dimensions,
+              field: fieldPath,
+              document_path: docPath,
+            });
+          }
+
+          if (obj.link_type === "Media" && obj.url) {
+            media.push({
+              type: "media",
+              url: obj.url,
+              name: obj.name || "",
+              field: fieldPath,
+              document_path: docPath,
+            });
+          }
+
+          for (const [key, value] of Object.entries(obj)) {
+            const newPath = fieldPath ? `${fieldPath}.${key}` : key;
+            traverse(value, newPath);
+          }
+        }
+
+        traverse(doc.data);
+        return media;
+      }
+
+      function extractTitle(doc) {
+        if (!doc.data) return "";
+
+        const titleFields = ["title", "name", "heading", "page_title"];
+
+        for (const field of titleFields) {
+          if (doc.data[field]) {
+            const value = doc.data[field];
+            if (Array.isArray(value) && value[0]?.text) {
+              return value[0].text;
+            }
+            if (typeof value === "string") {
+              return value;
+            }
+            if (value.text) {
+              return value.text;
+            }
+          }
+        }
+
+        return doc.uid || doc.id;
+      }
+
+      function extractRichText(field) {
+        if (!field) return "";
+        if (Array.isArray(field)) {
+          return field
+            .map((block) => block.text || "")
+            .join(" ")
+            .trim();
+        }
+        if (typeof field === "string") return field;
+        if (field.text) return field.text;
+        return "";
+      }
+
+      function extractAllTextFields(doc, docMedia = []) {
+        const textFields = {};
+
+        if (!doc.data) return textFields;
+
+        // Use configured field mappings (only enabled fields)
+        Object.entries(fieldMappings).forEach(([key, config]) => {
+          if (!config.enabled) return;
+
+          // Handle special fields that don't come from doc.data
+          if (config.isSpecial && key === "media_urls") {
+            textFields[key] = docMedia.map((m) => m.url).join(" | ");
+            return;
+          }
+
+          for (const fieldName of config.names) {
+            if (doc.data[fieldName]) {
+              const value = doc.data[fieldName];
+
+              if (key === "tags" && Array.isArray(value)) {
+                textFields[key] = value.join(", ");
+              } else if (key === "expertises" && Array.isArray(value)) {
+                textFields[key] = value
+                  .map((item) => {
+                    if (typeof item === "string") return item;
+                    if (item.expertise) return item.expertise;
+                    if (item.name) return item.name;
+                    return JSON.stringify(item);
+                  })
+                  .join(", ");
+              } else if (Array.isArray(value)) {
+                // Handle arrays for custom fields
+                textFields[key] = value
+                  .map((item) => {
+                    if (typeof item === "string") return item;
+                    if (item.text) return item.text;
+                    if (item.name) return item.name;
+                    return JSON.stringify(item);
+                  })
+                  .join(", ");
+              } else {
+                textFields[key] = extractRichText(value);
+              }
+              break;
+            }
+          }
+        });
+
+        return textFields;
+      }
+
+      function buildStructureTree(documents) {
+        const tree = { pages: [], byType: {} };
+
+        documents.forEach((doc) => {
+          if (!tree.byType[doc.type]) {
+            tree.byType[doc.type] = [];
+          }
+          tree.byType[doc.type].push({
+            id: doc.id,
+            uid: doc.uid,
+            title: extractTitle(doc),
+            url: doc.url,
+            tags: doc.tags,
+          });
+        });
+
+        return tree;
+      }
+
+      function escapeCSV(value) {
+        if (value === null || value === undefined) return "";
+        const str = String(value);
+        if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      }
+
+      function createCSV(documents, media) {
+        const lines = [];
+
+        // Build header row with enabled fields only
+        const headerRow = ["Document ID", "Type", "UID"];
+
+        // Add enabled custom fields in order
+        const enabledFields = Object.entries(fieldMappings)
+          .filter(([key, config]) => config.enabled)
+          .sort((a, b) => {
+            // Keep default fields in their original order, custom fields at end
+            const aIsDefault = DEFAULT_FIELD_MAPPINGS[a[0]] !== undefined;
+            const bIsDefault = DEFAULT_FIELD_MAPPINGS[b[0]] !== undefined;
+            if (aIsDefault && !bIsDefault) return -1;
+            if (!aIsDefault && bIsDefault) return 1;
+            return 0;
+          })
+          .map(([key, config]) => config.label || key);
+
+        headerRow.push(...enabledFields);
+
+        // Add standard metadata fields
+        headerRow.push(
+          "Tags (system)",
+          "Language",
+          "First Published",
+          "Last Updated",
+          "URL",
+          "Media Count"
+        );
+
+        lines.push(headerRow.map(escapeCSV).join(","));
+
+        // Build data rows
+        documents.forEach((doc) => {
+          const docMedia = media.filter((m) => m.document_id === doc.id);
+          const textFields = extractAllTextFields(doc, docMedia);
+
+          const row = [doc.id, doc.type, doc.uid || ""];
+
+          // Add enabled field values in the same order as headers
+          const enabledFieldKeys = Object.entries(fieldMappings)
+            .filter(([key, config]) => config.enabled)
+            .sort((a, b) => {
+              const aIsDefault = DEFAULT_FIELD_MAPPINGS[a[0]] !== undefined;
+              const bIsDefault = DEFAULT_FIELD_MAPPINGS[b[0]] !== undefined;
+              if (aIsDefault && !bIsDefault) return -1;
+              if (!aIsDefault && bIsDefault) return 1;
+              return 0;
+            })
+            .map(([key]) => key);
+
+          enabledFieldKeys.forEach((key) => {
+            // Special handling for tags field - use system tags if available
+            if (key === "tags") {
+              row.push(doc.tags?.join("; ") || textFields.tags || "");
+            } else {
+              row.push(textFields[key] || "");
+            }
+          });
+
+          // Add standard metadata
+          row.push(
+            doc.tags?.join("; ") || "",
+            doc.lang,
+            doc.first_publication_date,
+            doc.last_publication_date,
+            doc.url || "",
+            docMedia.length
+          );
+
+          lines.push(row.map(escapeCSV).join(","));
+        });
+
+        return lines.join("\n");
+      }
+
+      function createMediaCSV(media) {
+        const lines = [];
+
+        lines.push(
+          [
+            "Document ID",
+            "Document Type",
+            "Document UID",
+            "Document Path",
+            "Media Type",
+            "Media URL",
+            "Alt Text / Name",
+            "Field Path",
+            "Dimensions",
+          ]
+            .map(escapeCSV)
+            .join(",")
+        );
+
+        media.forEach((m) => {
+          lines.push(
+            [
+              m.document_id,
+              m.document_type,
+              m.document_uid || "",
+              m.document_path,
+              m.type,
+              m.url,
+              m.alt || m.name || "",
+              m.field,
+              m.dimensions
+                ? `${m.dimensions.width}x${m.dimensions.height}`
+                : "",
+            ]
+              .map(escapeCSV)
+              .join(",")
+          );
+        });
+
+        return lines.join("\n");
+      }
+
+      function downloadFile(content, filename, type = "application/json") {
+        const blob = new Blob([content], { type });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function createDownloadLink(filename, onclick, icon = "📄") {
+        return `
+                <button
+                    onclick="${onclick}"
+                    class="flex items-center gap-3 px-4 py-3 bg-blue-50 hover:bg-blue-100 rounded-lg transition group"
+                >
+                    <span class="text-2xl">${icon}</span>
+                    <span class="font-medium text-blue-900 group-hover:text-blue-700">${filename}</span>
+                </button>
+            `;
+      }
+
+      async function startBackup() {
+        // Get configuration
+        const useCustomApiUrl =
+          document.getElementById("useCustomApiUrl").checked;
+        const repoName = document.getElementById("repoName").value.trim();
+        const customApiUrl = document
+          .getElementById("customApiUrl")
+          .value.trim();
+
+        CONFIG = {
+          repoName: repoName,
+          accessToken: document.getElementById("accessToken").value.trim(),
+          clientId: document.getElementById("clientId").value.trim(),
+          appName: document.getElementById("appName").value.trim(),
+          useCustomApiUrl: useCustomApiUrl,
+          customApiUrl: customApiUrl,
+        };
+
+        // Validate inputs
+        if (useCustomApiUrl) {
+          if (!customApiUrl) {
+            alert("Please enter a custom API URL");
+            return;
+          }
+          CONFIG.apiUrl = customApiUrl;
+          CONFIG.repoName = CONFIG.repoName || "custom-repo";
+        } else {
+          if (!repoName) {
+            alert("Please enter a repository name");
+            return;
+          }
+          CONFIG.apiUrl = `https://${repoName}.cdn.prismic.io/api/v2`;
+        }
+
+        CONFIG.appName = CONFIG.appName || CONFIG.repoName;
+
+        // Show progress section
+        document.getElementById("configForm").classList.add("hidden");
+        document.getElementById("progressSection").classList.remove("hidden");
+
+        try {
+          updateProgress(5, "Connecting to Prismic API...");
+          log("Starting backup process...");
+          log(`Repository: ${CONFIG.repoName}`);
+          log(`API URL: ${CONFIG.apiUrl}`);
+
+          // Fetch API data
+          let apiUrl = CONFIG.apiUrl;
+          if (CONFIG.accessToken) {
+            apiUrl += `?access_token=${CONFIG.accessToken}`;
+            log("Using access token", "success");
+          }
+
+          const apiResponse = await fetch(apiUrl);
+          if (!apiResponse.ok) {
+            throw new Error(
+              `API request failed: ${apiResponse.status} ${apiResponse.statusText}`
+            );
+          }
+          const apiData = await apiResponse.json();
+          const masterRef = apiData.refs.find((ref) => ref.isMasterRef).ref;
+
+          updateProgress(10, "Connected to API");
+          log(`Connected successfully`, "success");
+          log(`Master ref: ${masterRef}`);
+
+          // Fetch documents
+          updateProgress(15, "Fetching documents...");
+          allDocuments = [];
+          let page = 1;
+          let hasMore = true;
+
+          while (hasMore) {
+            log(`Fetching page ${page}...`);
+
+            let queryUrl = `${CONFIG.apiUrl}/documents/search?ref=${masterRef}&page=${page}&pageSize=100`;
+            if (CONFIG.accessToken) {
+              queryUrl += `&access_token=${CONFIG.accessToken}`;
+            }
+
+            const response = await fetch(queryUrl);
+            const data = await response.json();
+
+            allDocuments = allDocuments.concat(data.results);
+            log(`Retrieved ${data.results.length} documents`, "success");
+
+            hasMore = data.next_page !== null;
+            page++;
+
+            const progress = 15 + page * 5;
+            updateProgress(
+              Math.min(progress, 50),
+              `Fetching documents (page ${page})...`
+            );
+          }
+
+          log(`Total documents: ${allDocuments.length}`, "success");
+
+          // Extract media
+          updateProgress(60, "Extracting media...");
+          log("Extracting media from documents...");
+
+          allMedia = [];
+          allDocuments.forEach((doc) => {
+            const docMedia = extractMediaFromDocument(doc, [
+              doc.type,
+              doc.uid || doc.id,
+            ]);
+            docMedia.forEach((media) => {
+              media.document_id = doc.id;
+              media.document_type = doc.type;
+              media.document_uid = doc.uid;
+            });
+            allMedia = allMedia.concat(docMedia);
+          });
+
+          log(`Found ${allMedia.length} media items`, "success");
+
+          // Build structure
+          updateProgress(70, "Building structure...");
+          log("Building website structure...");
+          structureTree = buildStructureTree(allDocuments);
+          log(
+            `Structure built: ${
+              Object.keys(structureTree.byType).length
+            } content types`,
+            "success"
+          );
+
+          // Discover unused fields
+          updateProgress(95, "Analyzing fields...");
+          discoverUnusedFields();
+
+          // Complete
+          updateProgress(100, "Backup complete!");
+          log("Backup completed successfully!", "success");
+
+          // Show results
+          showResults();
+        } catch (error) {
+          log(`Error: ${error.message}`, "error");
+          updateProgress(0, "Backup failed");
+          setTimeout(() => resetForm(), 3000);
+        }
+      }
+
+      function showResults() {
+        const statsContent = document.getElementById("statsContent");
+        statsContent.innerHTML = `
+                <p><strong>Total Documents:</strong> ${allDocuments.length}</p>
+                <p><strong>Total Media:</strong> ${allMedia.length}</p>
+                <p><strong>Content Types:</strong> ${
+                  Object.keys(structureTree.byType).length
+                }</p>
+                <p><strong>Repository:</strong> ${CONFIG.repoName}</p>
+            `;
+
+        const downloadLinks = document.getElementById("downloadLinks");
+        downloadLinks.innerHTML = `
+                ${createDownloadLink(
+                  "📦 full-backup.json",
+                  "downloadFullBackup()",
+                  "📦"
+                )}
+                ${createDownloadLink(
+                  "🌳 structure-tree.json",
+                  "downloadStructure()",
+                  "🌳"
+                )}
+                ${createDownloadLink(
+                  "🖼️ media-list.json",
+                  "downloadMedia()",
+                  "🖼️"
+                )}
+                ${createDownloadLink(
+                  "📊 documents.csv (Excel)",
+                  "downloadDocumentsCSV()",
+                  "📊"
+                )}
+                ${createDownloadLink(
+                  "📸 media.csv (Excel)",
+                  "downloadMediaCSV()",
+                  "📸"
+                )}
+                ${createDownloadLink(
+                  "📥 media-urls.txt (for wget/curl)",
+                  "downloadMediaList()",
+                  "📥"
+                )}
+                <button
+                    onclick="downloadAllMediaAsZip()"
+                    class="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white rounded-lg transition group shadow-md"
+                >
+                    <span class="text-2xl">🎬</span>
+                    <div class="text-left">
+                        <div class="font-medium">Download All Media as ZIP</div>
+                        <div class="text-xs opacity-90">${
+                          allMedia.length
+                        } files (images + videos)</div>
+                    </div>
+                </button>
+            `;
+
+        document.getElementById("resultsSection").classList.remove("hidden");
+      }
+
+      function downloadFullBackup() {
+        const backup = {
+          metadata: {
+            backup_date: new Date().toISOString(),
+            repository: CONFIG.repoName,
+            api_url: CONFIG.apiUrl,
+            app_name: CONFIG.appName,
+            total_documents: allDocuments.length,
+            total_media: allMedia.length,
+          },
+          structure: structureTree,
+          documents: allDocuments,
+          media: allMedia,
+        };
+        downloadFile(
+          JSON.stringify(backup, null, 2),
+          `${CONFIG.repoName}-full-backup.json`
+        );
+      }
+
+      function downloadStructure() {
+        downloadFile(
+          JSON.stringify(structureTree, null, 2),
+          `${CONFIG.repoName}-structure.json`
+        );
+      }
+
+      function downloadMedia() {
+        downloadFile(
+          JSON.stringify(allMedia, null, 2),
+          `${CONFIG.repoName}-media.json`
+        );
+      }
+
+      function downloadDocumentsCSV() {
+        const csv = createCSV(allDocuments, allMedia);
+        downloadFile(csv, `${CONFIG.repoName}-documents.csv`, "text/csv");
+      }
+
+      function downloadMediaCSV() {
+        const csv = createMediaCSV(allMedia);
+        downloadFile(csv, `${CONFIG.repoName}-media.csv`, "text/csv");
+      }
+
+      async function downloadAllMediaFiles() {
+        log("Starting media download...", "info");
+        updateProgress(0, "Preparing media download...");
+
+        const uniqueMedia = [
+          ...new Map(allMedia.map((m) => [m.url, m])).values(),
+        ];
+        let downloaded = 0;
+
+        for (let i = 0; i < uniqueMedia.length; i++) {
+          const media = uniqueMedia[i];
+          try {
+            const response = await fetch(media.url);
+            const blob = await response.blob();
+            const url = new URL(media.url);
+            const fileName = url.pathname.split("/").pop();
+
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = fileName;
+            a.click();
+            URL.revokeObjectURL(a.href);
+
+            downloaded++;
+            const progress = (downloaded / uniqueMedia.length) * 100;
+            updateProgress(
+              progress,
+              `Downloading media: ${downloaded}/${uniqueMedia.length}`
+            );
+            log(`Downloaded: ${fileName}`, "success");
+
+            // Small delay to prevent browser blocking
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          } catch (error) {
+            log(`Failed to download: ${media.url}`, "error");
+          }
+        }
+
+        log(
+          `Media download complete: ${downloaded}/${uniqueMedia.length} files`,
+          "success"
+        );
+        updateProgress(100, "Download complete");
+      }
+
+      function downloadMediaList() {
+        // Create a text file with all media URLs for batch download with wget/curl
+        const uniqueMedia = [
+          ...new Map(allMedia.map((m) => [m.url, m])).values(),
+        ];
+        const mediaList = uniqueMedia.map((m) => m.url).join("\n");
+        downloadFile(
+          mediaList,
+          `${CONFIG.repoName}-media-urls.txt`,
+          "text/plain"
+        );
+      }
+
+      async function downloadAllMediaAsZip() {
+        try {
+          // Show progress
+          document.getElementById("resultsSection").classList.add("hidden");
+          document
+            .getElementById("progressSection")
+            .scrollIntoView({ behavior: "smooth" });
+
+          log("Starting ZIP creation...", "info");
+          updateProgress(0, "Preparing to download media...");
+
+          const zip = new JSZip();
+          const uniqueMedia = [
+            ...new Map(allMedia.map((m) => [m.url, m])).values(),
+          ];
+
+          log(`Found ${uniqueMedia.length} unique media files`, "success");
+
+          // Create folders
+          const imagesFolder = zip.folder("images");
+          const videosFolder = zip.folder("videos");
+          const filesFolder = zip.folder("files");
+
+          let processed = 0;
+          let successful = 0;
+          let failed = 0;
+
+          // Process media files
+          for (const media of uniqueMedia) {
+            try {
+              const url = new URL(media.url);
+              const fileName = url.pathname.split("/").pop();
+              const ext = fileName.split(".").pop().toLowerCase();
+
+              updateProgress(
+                (processed / uniqueMedia.length) * 90,
+                `Downloading ${processed + 1}/${
+                  uniqueMedia.length
+                }: ${fileName.substring(0, 30)}...`
+              );
+
+              // Fetch the file
+              const response = await fetch(media.url);
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+              const blob = await response.blob();
+
+              // Determine folder based on file type
+              let folder = filesFolder;
+              if (
+                [
+                  "jpg",
+                  "jpeg",
+                  "png",
+                  "gif",
+                  "webp",
+                  "svg",
+                  "bmp",
+                  "ico",
+                ].includes(ext)
+              ) {
+                folder = imagesFolder;
+              } else if (
+                ["mp4", "webm", "mov", "avi", "mkv", "flv", "wmv"].includes(ext)
+              ) {
+                folder = videosFolder;
+              }
+
+              // Add to ZIP
+              folder.file(fileName, blob);
+
+              successful++;
+              log(`✓ ${fileName}`, "success");
+
+              // Small delay to prevent rate limiting
+              if (processed % 10 === 0 && processed > 0) {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+              }
+            } catch (error) {
+              failed++;
+              log(
+                `✗ Failed: ${media.url.split("/").pop()} - ${error.message}`,
+                "error"
+              );
+            }
+
+            processed++;
+          }
+
+          updateProgress(90, "Creating ZIP file...");
+          log("Compressing files...", "info");
+
+          // Generate ZIP file
+          const zipBlob = await zip.generateAsync(
+            {
+              type: "blob",
+              compression: "DEFLATE",
+              compressionOptions: { level: 6 },
+            },
+            (metadata) => {
+              const progress = 90 + metadata.percent * 0.1;
+              updateProgress(
+                progress,
+                `Compressing: ${Math.round(metadata.percent)}%`
+              );
+            }
+          );
+
+          updateProgress(100, "Download ready!");
+          log(`ZIP created successfully!`, "success");
+          log(`Successfully downloaded: ${successful} files`, "success");
+          if (failed > 0) {
+            log(`Failed downloads: ${failed} files`, "error");
+          }
+
+          // Calculate size
+          const sizeMB = (zipBlob.size / 1024 / 1024).toFixed(2);
+          log(`ZIP size: ${sizeMB} MB`, "info");
+
+          // Download ZIP
+          const url = URL.createObjectURL(zipBlob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `${CONFIG.repoName}-media.zip`;
+          a.click();
+          URL.revokeObjectURL(url);
+
+          log("ZIP download started!", "success");
+
+          // Show results again after a delay
+          setTimeout(() => {
+            document
+              .getElementById("resultsSection")
+              .classList.remove("hidden");
+            updateProgress(0, "");
+          }, 2000);
+        } catch (error) {
+          log(`Error creating ZIP: ${error.message}`, "error");
+          alert(`Error: ${error.message}`);
+          document.getElementById("resultsSection").classList.remove("hidden");
+        }
+      }
+
+      function resetForm() {
+        document.getElementById("configForm").classList.remove("hidden");
+        document.getElementById("progressSection").classList.add("hidden");
+        document.getElementById("resultsSection").classList.add("hidden");
+        document.getElementById("logContent").innerHTML = "";
+        updateProgress(0, "");
+        allDocuments = [];
+        allMedia = [];
+        structureTree = {};
+      }
+    </script>
+  </body>
+</html>
